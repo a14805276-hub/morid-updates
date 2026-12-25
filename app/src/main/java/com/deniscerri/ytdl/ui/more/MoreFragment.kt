@@ -133,6 +133,12 @@ class MoreFragment : Fragment() {
             startActivity(intent)
         }
 
+        // Morid: one tap from here opens the app update screen and starts the check
+        view.findViewById<View>(R.id.morid_check_update)?.setOnClickListener {
+            com.deniscerri.ytdl.ui.more.settings.updating.app.AppUpdateSettingsModule.autoCheckOnce = true
+            startActivity(Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN_APP_UPDATE, true))
+        }
+
     }
 
     fun showTerminateConfirmationDialog(skipPreference: Boolean = false) {

@@ -38,6 +38,11 @@ import kotlin.lazy
 
 
 class SettingsActivity : BaseActivity(), SettingHost {
+    companion object {
+        /** Morid: open straight on the app update screen */
+        const val EXTRA_OPEN_APP_UPDATE = "morid_open_app_update"
+    }
+
     var context: Context? = null
     private lateinit var settingViewModel: SettingsViewModel
     private lateinit var navController: NavController
@@ -139,7 +144,10 @@ class SettingsActivity : BaseActivity(), SettingHost {
             }
         }
 
-        if (savedInstanceState == null) navController.navigate(R.id.mainSettingsFragment)
+        if (savedInstanceState == null) {
+            navController.navigate(R.id.mainSettingsFragment)
+            if (intent.getBooleanExtra(EXTRA_OPEN_APP_UPDATE, false)) navController.navigate(R.id.appUpdateSettingsFragment)
+        }
 
         //setup search
         val searchBar = binding.searchBar

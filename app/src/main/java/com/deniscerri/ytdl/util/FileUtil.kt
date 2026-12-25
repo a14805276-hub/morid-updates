@@ -517,7 +517,7 @@ object FileUtil {
             else runCatching { FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File(downloadPath)) }.getOrNull()
 
         if (uri == null){
-            Toast.makeText(context, "Error opening file!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "לא הצלחתי לפתוח את הקובץ", Toast.LENGTH_SHORT).show()
         }else{
             val ext = downloadPath.substring(downloadPath.lastIndexOf(".") + 1).lowercase()
             val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
@@ -530,7 +530,7 @@ object FileUtil {
             runCatching {
                 context.startActivity(intent)
             }.onFailure {
-                Toast.makeText(context, it.message ?: "Error opening file!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, it.message ?: "לא הצלחתי לפתוח את הקובץ", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -554,7 +554,7 @@ object FileUtil {
         }
 
         if (uris.isEmpty()){
-            Toast.makeText(context, "Error sharing files!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "לא הצלחתי לשתף את הקבצים", Toast.LENGTH_SHORT).show()
         }else{
             Intent().apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -14,7 +14,7 @@
         <Preference
             android:icon="@drawable/ic_update_app"
             app:key="app_update_screen"
-            app:title="@string/app" />
+            app:title="@string/morid_check_update" />
 
         <Preference
             app:icon="@drawable/ic_code"

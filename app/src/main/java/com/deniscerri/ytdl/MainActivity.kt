@@ -447,7 +447,7 @@ class MainActivity : BaseActivity() {
                     bundle
                 )
             } catch (e: Exception) {
-                Toast.makeText(context, "Couldn't read file", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "לא הצלחתי לקרוא את הקובץ", Toast.LENGTH_LONG).show()
                 e.printStackTrace()
             }
         }else if (action == Intent.ACTION_VIEW){

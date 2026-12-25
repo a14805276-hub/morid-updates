@@ -64,6 +64,11 @@ import kotlin.math.max
 
 
 class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private val urls : String? = null, private var chapters: List<ChapterItem>? = null, private val listener: VideoCutListener? = null) : BottomSheetDialogFragment() {
+    companion object {
+        /** Morid: set right before the sheet opens from the "save a picture" button */
+        @Volatile var openInFrameMode = false
+    }
+
     private lateinit var behavior: BottomSheetBehavior<View>
     private lateinit var player: ExoPlayer
     private lateinit var resultViewModel: ResultViewModel
@@ -197,6 +202,19 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
 
         if (item.downloadSections.isBlank()) cutSection.visibility = View.VISIBLE
         else showCutList(true)
+
+        // Morid: opened from "save a picture from the video": only the frame picker, right under the video
+        frameMode = openInFrameMode
+        openInFrameMode = false
+        if (frameMode) {
+            view.findViewById<View>(R.id.morid_frame_panel)?.visibility = View.VISIBLE
+            cutSection.visibility = View.GONE
+            cutListSection.visibility = View.GONE
+            cutListHeader.visibility = View.GONE
+            // no sound while picking a frame: less to fetch and decode, so each step shows sooner
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true).build()
+        }
 
         val stream = PreviewStream(requireContext(), player, lifecycleScope, urls,
             fetchUrls = {
@@ -480,6 +498,15 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
     }
 
     // Morid: pick a moment with the player and save that frame at the best quality the site offers
+    private var frameMode = false
+
+    /** Scrubbing mode (media3) keeps the decoder warm between nearby seeks, so stepping frame by frame is quick */
+    private fun setScrubbing(enabled: Boolean) {
+        runCatching {
+            player.javaClass.getMethod("setScrubbingModeEnabled", Boolean::class.javaPrimitiveType).invoke(player, enabled)
+        }
+    }
+
     private fun initFramePicker(view: View) {
         val timeText = view.findViewById<TextView>(R.id.morid_frame_time) ?: return
         val saveBtn = view.findViewById<MaterialButton>(R.id.morid_frame_save) ?: return
@@ -493,10 +520,16 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
         ).forEach { (id, delta) ->
             view.findViewById<View>(id)?.setOnClickListener {
                 player.pause()
+                setScrubbing(true)
                 player.seekTo((player.currentPosition + delta).coerceIn(0L, if (itemDurationTimestamp > 0) itemDurationTimestamp else Long.MAX_VALUE))
                 showTime()
             }
         }
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) setScrubbing(false)
+            }
+        })
         lifecycleScope.launch {
             while (true) {
                 if (player.isPlaying || timeText.text.startsWith("הרגע")) showTime()

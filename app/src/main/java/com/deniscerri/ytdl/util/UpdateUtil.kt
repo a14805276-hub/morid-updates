@@ -73,8 +73,8 @@ class UpdateUtil(var context: Context) {
 
     /** The release to offer from a newest first list, null if already on the latest */
     private fun findUpdate(releases: List<GithubRelease>): GithubRelease? {
-        val useBeta = sharedPreferences.getBoolean("update_beta", false)
-        val useNightly = sharedPreferences.getBoolean("update_nightly", false)
+        val useBeta = false // Morid publishes stable versions only
+        val useNightly = false
 
         if (useNightly) {
             // nightlies share the stable version name, so a nightly is new if it was published after this app was installed/updated
@@ -189,9 +189,9 @@ class UpdateUtil(var context: Context) {
                 if (!releaseVersion.browser_download_url.startsWith(TRUSTED_DOWNLOAD_PREFIX)) {
                     return@withContext Result.failure(Exception(context.getString(R.string.morid_update_untrusted)))
                 }
-                File(FileUtil.getDefaultApksPath()).mkdirs()
+                val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
                 val safeName = releaseVersion.browser_download_url.substringAfterLast("/").replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val tempApk = File(FileUtil.getDefaultApksPath(), safeName)
+                val tempApk = File(updatesDir, safeName)
 
                 //download
                 val request = Request.Builder()

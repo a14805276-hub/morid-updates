@@ -2983,48 +2983,45 @@ object UiUtil {
         neutralButton = view.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)
 
         positiveButton?.setOnClickListener {
+            // Morid: the download runs in the background (notification, resumes, survives the screen turning off)
+            val asset = v.assets.firstOrNull {
+                it.name.contains(android.os.Build.SUPPORTED_ABIS[0]) && !it.name.contains("fdroid") && !it.name.contains("izzy")
+            }
+            if (asset == null) {
+                view.dismiss()
+                return@setOnClickListener
+            }
             positiveButton.isEnabled = false
             positiveButton.text = "0%"
-
-            val lifecycleScope = lifecycleOwner.lifecycleScope
-
-            tmpDownloadJob = lifecycleScope.launch {
-                val fileResp = updateUtil.downloadReleaseApk(v) { progress ->
-                    lifecycleScope.launch {
-                        withContext(Dispatchers.Main) {
-                            positiveButton.text = "$progress%"
-                        }
+            neutralButton?.isEnabled = false
+            negativeButton?.text = context.getString(R.string.morid_update_hide)
+            Toast.makeText(context, context.getString(R.string.morid_update_background_note), Toast.LENGTH_LONG).show()
+            val workId = com.deniscerri.ytdl.work.MoridUpdateWorker.start(context.applicationContext, asset.browser_download_url, v.tag_name)
+            androidx.work.WorkManager.getInstance(context).getWorkInfoByIdLiveData(workId).observe(lifecycleOwner) { info ->
+                if (info == null) return@observe
+                when (info.state) {
+                    androidx.work.WorkInfo.State.RUNNING -> {
+                        val p = info.progress.getInt(com.deniscerri.ytdl.work.MoridUpdateWorker.KEY_PROGRESS, 0)
+                        positiveButton.text = "$p%"
                     }
-                }
-
-                fileResp.onFailure {
-                    lifecycleScope.launch {
-                        withContext(Dispatchers.Main) {
-                            view.dismiss()
-                            Snackbar.make(
-                                context.findViewById(R.id.frame_layout),
-                                it.message ?: context.getString(R.string.errored),
-                                Snackbar.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                }
-
-                fileResp.onSuccess { file ->
-                    lifecycleScope.launch {
-                        withContext(Dispatchers.Main) {
-                            positiveButton.text = context.getString(R.string.please_wait)
-                            neutralButton.isEnabled = false
-
-                            ApkInstallUtil.installApk(context, file, installLauncher, lifecycleOwner) { result ->
-                                result.onSuccess {
-                                }.onFailure { f ->
-                                    Snackbar.make(context.findViewById(R.id.frame_layout), f.message ?: "", Snackbar.LENGTH_LONG).show()
-                                }
-                                view.dismiss()
+                    androidx.work.WorkInfo.State.ENQUEUED -> positiveButton.text = context.getString(R.string.please_wait)
+                    androidx.work.WorkInfo.State.SUCCEEDED -> {
+                        val path = info.outputData.getString(com.deniscerri.ytdl.work.MoridUpdateWorker.KEY_FILE) ?: return@observe
+                        if (context.isFinishing || context.isDestroyed) return@observe
+                        positiveButton.text = context.getString(R.string.please_wait)
+                        ApkInstallUtil.installApk(context, java.io.File(path), installLauncher, lifecycleOwner) { result ->
+                            result.onFailure { f ->
+                                runCatching { Snackbar.make(context.findViewById(R.id.frame_layout), f.message ?: "", Snackbar.LENGTH_LONG).show() }
                             }
+                            runCatching { view.dismiss() }
                         }
                     }
+                    androidx.work.WorkInfo.State.FAILED, androidx.work.WorkInfo.State.CANCELLED -> {
+                        runCatching { view.dismiss() }
+                        val msg = info.outputData.getString(com.deniscerri.ytdl.work.MoridUpdateWorker.KEY_ERROR) ?: context.getString(R.string.errored)
+                        runCatching { Snackbar.make(context.findViewById(R.id.frame_layout), msg, Snackbar.LENGTH_LONG).show() }
+                    }
+                    else -> {}
                 }
             }
         }

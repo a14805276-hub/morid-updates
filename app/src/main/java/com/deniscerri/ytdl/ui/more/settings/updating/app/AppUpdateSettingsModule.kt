@@ -27,6 +27,9 @@ import java.io.File
 object AppUpdateSettingsModule : SettingModule {
     private val canUpdateApp = BuildConfig.FLAVOR == "github"
 
+    /** Morid: set by the "check for an update" row so the check starts as soon as the screen opens */
+    @Volatile var autoCheckOnce = false
+
     override fun bindLogic(pref: Preference, host: SettingHost) {
         val context = pref.context
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
@@ -41,11 +44,16 @@ object AppUpdateSettingsModule : SettingModule {
                     onButtonClick = { checkForUpdates(context, host, preferences) }
                     refreshDetails(context, this, preferences)
                 }
+                if (autoCheckOnce && canUpdateApp) {
+                    autoCheckOnce = false
+                    checkForUpdates(context, host, preferences)
+                }
             }
             "app_channel" -> {
-                host.findPref("app_update_channel_category")?.isVisible = canUpdateApp
+                // Morid publishes one channel only, so there is nothing to pick here
+                host.findPref("app_update_channel_category")?.isVisible = false
                 (pref as UpdateChannelPreference).apply {
-                    isVisible = canUpdateApp
+                    isVisible = false
                     setChannels(listOf(
                         "stable" to context.getString(R.string.channel_stable),
                         "beta" to context.getString(R.string.channel_beta),

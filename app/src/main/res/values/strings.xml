@@ -784,4 +784,10 @@
     <string name="morid_update_bad_file">הקובץ שהורד אינו עדכון תקין של מוריד, ולכן נמחק</string>
     <string name="morid_update_bad_signature">חתימת העדכון לא תואמת לאפליקציה שלך, ולכן הקובץ נמחק ולא הותקן</string>
     <string name="morid_update_not_newer">הקובץ שהורד אינו גרסה חדשה יותר, ולכן לא הותקן</string>
+    <string name="morid_check_update">Check for a Morid update</string>
+    <string name="morid_update_downloading">Downloading update %1$s</string>
+    <string name="morid_update_ready">Update %1$s is ready</string>
+    <string name="morid_update_ready_tap">Tap to install</string>
+    <string name="morid_update_hide">Keep in background</string>
+    <string name="morid_update_background_note">The update downloads in the background, even if you close the app. A notification will offer the install.</string>
 </resources>

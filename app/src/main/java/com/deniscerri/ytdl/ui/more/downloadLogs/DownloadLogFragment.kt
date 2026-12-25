@@ -129,7 +129,7 @@ class DownloadLogFragment : Fragment() {
                 }
             }.onFailure {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(requireContext(), "Log is deleted!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), "היומן נמחק", Toast.LENGTH_SHORT).show()
                     mainActivity.onBackPressedDispatcher.onBackPressed()
                 }
             }

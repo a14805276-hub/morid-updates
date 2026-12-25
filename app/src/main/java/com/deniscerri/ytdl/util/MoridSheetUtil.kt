@@ -56,7 +56,12 @@ object MoridSheetUtil {
                 cornerRadius = (14 * dp).toInt()
                 tag = "morid_frame_btn"
                 // the frame picker lives in the player sheet, under the cut controls
-                setOnClickListener { view.findViewById<View>(R.id.cut)?.performClick() }
+                setOnClickListener {
+                    com.deniscerri.ytdl.ui.downloadcard.CutVideoBottomSheetDialog.openInFrameMode = true
+                    view.findViewById<View>(R.id.cut)?.performClick()
+                    // if the sheet did not open, the flag must not leak into the next cut
+                    view.postDelayed({ com.deniscerri.ytdl.ui.downloadcard.CutVideoBottomSheetDialog.openInFrameMode = false }, 3000)
+                }
             }
             root.addView(frameBtn, lp(8))
         }
