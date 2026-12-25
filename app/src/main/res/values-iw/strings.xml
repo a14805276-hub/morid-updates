@@ -719,4 +719,8 @@
     <string name="bgutils_pot_generation_script_info">כדי להשתמש בספק POT (אסימון הוכחת מקור) של BgUtils (עזרי רקע), היישומון צריך להוריד את המאגר Brainicism/bgutil-ytdlp-pot-provider מ־GitHub כדי להתחיל בהתקנה. היא עלולה לארוך זמן מה. להמשיך כרגע?</string>
     <string name="info_jsons">Info-JSONs</string>
     <string name="packages_description">חבילות הן יישומי סיוע שבהן YTDLnis משתמש כדי לסייע בפקודות yt-dlp. חלק מהן כבר מוטמאות אבל אפשר להתקין גרסאות חדשות יותר שמופצות מבלי שצריך לעדכן את היישומון. ה־apk המותקן מחליף את הגרסה המאוגדת שבה משתמש היישומון.</string>
+    <string name="morid_update_untrusted">העדכון לא הגיע ממקום העדכונים של מוריד, ולכן לא הותקן</string>
+    <string name="morid_update_bad_file">הקובץ שהורד אינו עדכון תקין של מוריד, ולכן נמחק</string>
+    <string name="morid_update_bad_signature">חתימת העדכון לא תואמת לאפליקציה שלך, ולכן הקובץ נמחק ולא הותקן</string>
+    <string name="morid_update_not_newer">הקובץ שהורד אינו גרסה חדשה יותר, ולכן לא הותקן</string>
 </resources>

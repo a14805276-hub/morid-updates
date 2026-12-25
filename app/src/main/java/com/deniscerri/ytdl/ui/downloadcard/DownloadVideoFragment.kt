@@ -300,6 +300,16 @@ class DownloadVideoFragment(private var resultItem: ResultItem? = null, private 
                     Regex("^(\\d{3,4})p").find(f.format_note)?.groupValues?.get(1)?.toIntOrNull()
                         ?: Regex("^(\\d{3,4})p_").find(f.format_id)?.groupValues?.get(1)?.toIntOrNull()
                 heightOf(downloadItem.format)?.let { h -> qualityIds[h]?.let { qualityGroup?.check(it) } }
+                // like the design: each quality button shows its real file size when the site gives one
+                qualityIds.forEach { (h, id) ->
+                    val best = downloadItem.allFormats
+                        .filter { f -> f.vcodec.isNotBlank() && !f.vcodec.contains("none") && heightOf(f) == h && f.filesize > 0 }
+                        .maxByOrNull { it.filesize }
+                    (view.findViewById<View>(id) as? com.google.android.material.button.MaterialButton)?.let { b ->
+                        val name = if (h == 2160) "4K" else "${h}p"
+                        b.text = if (best != null) name + "\n" + android.text.format.Formatter.formatShortFileSize(requireContext(), best.filesize) else name
+                    }
+                }
                 qualityIds.forEach { (h, id) ->
                     view.findViewById<View>(id)?.setOnClickListener {
                         val real = downloadItem.allFormats
@@ -318,12 +328,20 @@ class DownloadVideoFragment(private var resultItem: ResultItem? = null, private 
                 val subsNone = view.findViewById<com.google.android.material.chip.Chip>(R.id.morid_subs_none)
                 val subsHe = view.findViewById<com.google.android.material.chip.Chip>(R.id.morid_subs_he)
                 val subsMore = view.findViewById<com.google.android.material.chip.Chip>(R.id.morid_subs_more)
-                // always start with no subtitles, as he asked
-                downloadItem.videoPreferences.embedSubs = false
-                downloadItem.videoPreferences.writeSubs = false
-                downloadItem.videoPreferences.writeAutoSubs = false
-                downloadItem.videoPreferences.burnSubs = false
-                subsNone?.isChecked = true
+                // a new download starts with no subtitles; an item being edited keeps its own choice
+                if (currentDownloadItem == null) {
+                    downloadItem.videoPreferences.embedSubs = false
+                    downloadItem.videoPreferences.writeSubs = false
+                    downloadItem.videoPreferences.writeAutoSubs = false
+                    downloadItem.videoPreferences.burnSubs = false
+                }
+                val vp = downloadItem.videoPreferences
+                val hasSubs = vp.embedSubs || vp.writeSubs || vp.writeAutoSubs || vp.burnSubs
+                when {
+                    !hasSubs -> subsNone?.isChecked = true
+                    vp.subsLanguages.contains("he") || vp.subsLanguages.contains("iw") -> subsHe?.isChecked = true
+                    else -> subsMore?.isChecked = true
+                }
                 subsNone?.setOnClickListener {
                     downloadItem.videoPreferences.embedSubs = false
                     downloadItem.videoPreferences.writeSubs = false
@@ -591,7 +609,7 @@ class DownloadVideoFragment(private var resultItem: ResultItem? = null, private 
                     this.performClick()
                 }
             }
-            com.deniscerri.ytdl.util.MoridSheetUtil.simplify(view)
+            com.deniscerri.ytdl.util.MoridSheetUtil.simplify(view, withFrame = true)
         }
 
         lifecycleScope.launch {

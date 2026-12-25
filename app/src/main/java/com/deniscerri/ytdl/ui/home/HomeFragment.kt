@@ -1249,7 +1249,7 @@ class HomeFragment : Fragment(), HomeAdapter.OnItemClickListener, SearchSuggesti
             return
         }
         if (cut) {
-            android.widget.Toast.makeText(requireContext(), "בחלון ההורדה, לחץ על סמל המספריים כדי לחתוך קטע", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(requireContext(), "בחלון ההורדה, לחץ על \"חיתוך קטע מהסרטון\"", android.widget.Toast.LENGTH_LONG).show()
         }
         val item = downloadViewModel.createEmptyResultItem(link)
         showSingleDownloadSheet(item, type)

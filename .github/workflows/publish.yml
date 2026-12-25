@@ -1,0 +1,41 @@
+name: Publish Morid update
+
+# Runs only when the owner pushes a new install file into apk/.
+# No pull_request trigger: outsiders and forks cannot start it.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'apk/**' ]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'a14805276-hub/morid-updates' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Create the release for the newest install file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(ls apk/Morid-*-arm64-v8a.apk | sort -V | tail -1)
+          NAME=$(basename "$APK")
+          VER=$(echo "$NAME" | sed -E 's/^Morid-([0-9.]+)-arm64-v8a\.apk$/\1/')
+          if ! [[ "$VER" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then echo "bad file name: $NAME"; exit 1; fi
+          TAG="v$VER"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "$TAG already published"; exit 0; fi
+          (cd apk && sha256sum "$NAME" > SHA256SUMS.txt)
+          NOTES=apk/NOTES.md; [ -f "$NOTES" ] || NOTES=/dev/null
+          gh release create "$TAG" "$APK" apk/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --title "מוריד $VER" --notes-file "$NOTES" --latest

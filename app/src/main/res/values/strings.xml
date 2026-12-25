@@ -780,4 +780,8 @@
     <string name="use_downloaded_package">Use downloaded version</string>
     <string name="use_downloaded_package_summary">By default the newer of the bundled and downloaded versions is used</string>
     <string name="morid_theme" translatable="false">מוריד</string>
+    <string name="morid_update_untrusted">העדכון לא הגיע ממקום העדכונים של מוריד, ולכן לא הותקן</string>
+    <string name="morid_update_bad_file">הקובץ שהורד אינו עדכון תקין של מוריד, ולכן נמחק</string>
+    <string name="morid_update_bad_signature">חתימת העדכון לא תואמת לאפליקציה שלך, ולכן הקובץ נמחק ולא הותקן</string>
+    <string name="morid_update_not_newer">הקובץ שהורד אינו גרסה חדשה יותר, ולכן לא הותקן</string>
 </resources>

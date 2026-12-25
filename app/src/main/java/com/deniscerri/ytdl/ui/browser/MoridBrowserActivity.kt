@@ -42,7 +42,15 @@ class MoridBrowserActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
+            // Morid security: no access to the phone's files from web pages, and only web addresses open here
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                    val scheme = request?.url?.scheme?.lowercase()
+                    return scheme != "http" && scheme != "https"
+                }
                 override fun onPageFinished(view: WebView?, url: String?) { toolbar.subtitle = url }
             }
             webChromeClient = object : WebChromeClient() {

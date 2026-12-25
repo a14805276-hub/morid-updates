@@ -185,8 +185,13 @@ class UpdateUtil(var context: Context) {
                     && !it.name.contains("fdroid")
                     && !it.name.contains("izzy")
                 }!!
+                // Morid: only files from Morid's own update page, over HTTPS
+                if (!releaseVersion.browser_download_url.startsWith(TRUSTED_DOWNLOAD_PREFIX)) {
+                    return@withContext Result.failure(Exception(context.getString(R.string.morid_update_untrusted)))
+                }
                 File(FileUtil.getDefaultApksPath()).mkdirs()
-                val tempApk = File(FileUtil.getDefaultApksPath(), "${releaseVersion.browser_download_url.split("/").last()}")
+                val safeName = releaseVersion.browser_download_url.substringAfterLast("/").replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val tempApk = File(FileUtil.getDefaultApksPath(), safeName)
 
                 //download
                 val request = Request.Builder()
@@ -214,12 +219,18 @@ class UpdateUtil(var context: Context) {
                             bytesDownloaded += bytesRead
 
                             // Calculate percentage
-                            val progress = ((bytesDownloaded * 100) / totalBytes)
-                            onProgress(progress)
+                            if (totalBytes > 0) onProgress((bytesDownloaded * 100) / totalBytes)
                         }
                     }
                 }
 
+                // Morid: before the installer opens, the file must be this same app, signed with this
+                // same key, and newer than what is installed. Anything else is deleted.
+                val problem = verifyUpdateApk(tempApk)
+                if (problem != null) {
+                    tempApk.delete()
+                    return@withContext Result.failure(Exception(problem))
+                }
                 Result.success(tempApk)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -227,7 +238,39 @@ class UpdateUtil(var context: Context) {
         }
     }
 
+
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val sigs: Array<android.content.pm.Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.let { si -> if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory }
+        } else info.signatures
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return sigs.orEmpty().map { sig -> md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+
+    /** null when the downloaded file is a genuine, newer Morid; otherwise the reason it was refused */
+    @Suppress("DEPRECATION")
+    fun verifyUpdateApk(apk: File): String? {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    else android.content.pm.PackageManager.GET_SIGNATURES
+        val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+            ?: return context.getString(R.string.morid_update_bad_file)
+        archive.applicationInfo?.let { it.sourceDir = apk.absolutePath; it.publicSourceDir = apk.absolutePath }
+        if (archive.packageName != context.packageName) return context.getString(R.string.morid_update_bad_file)
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val newCerts = signerDigests(archive)
+        val myCerts = signerDigests(installed)
+        if (newCerts.isEmpty() || newCerts != myCerts) return context.getString(R.string.morid_update_bad_signature)
+        val newVersion = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archive)
+        val myVersion = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installed)
+        if (newVersion <= myVersion) return context.getString(R.string.morid_update_not_newer)
+        return null
+    }
+
     companion object {
+        const val TRUSTED_DOWNLOAD_PREFIX = "https://github.com/a14805276-hub/morid-updates/releases/download/"
         const val RELEASES_URL = "https://api.github.com/repos/a14805276-hub/morid-updates/releases"
         const val APP_LAST_CHECK_KEY = "app_last_update_check"
         const val YTDLP_LAST_CHECK_KEY = "ytdlp_last_update_check"

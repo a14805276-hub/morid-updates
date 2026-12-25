@@ -185,6 +185,7 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
         }
 
         initCutSection()
+        initFramePicker(view)
         initCutListSection()
         initializingCuts = false
 
@@ -476,6 +477,74 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
             endTextInput.setText(millis.toStringTimeStamp(forceMillis = true))
         }
         okBtn.isEnabled = startTimestamp to endTimestamp != fullRange()
+    }
+
+    // Morid: pick a moment with the player and save that frame at the best quality the site offers
+    private fun initFramePicker(view: View) {
+        val timeText = view.findViewById<TextView>(R.id.morid_frame_time) ?: return
+        val saveBtn = view.findViewById<MaterialButton>(R.id.morid_frame_save) ?: return
+        val progressBar = view.findViewById<View>(R.id.morid_frame_progress)
+        fun showTime() {
+            timeText.text = "הרגע שנבחר: " + player.currentPosition.toStringTimeStamp(true)
+        }
+        mapOf(
+            R.id.morid_frame_minus1 to -1000L, R.id.morid_frame_prev to -33L,
+            R.id.morid_frame_next to 33L, R.id.morid_frame_plus1 to 1000L
+        ).forEach { (id, delta) ->
+            view.findViewById<View>(id)?.setOnClickListener {
+                player.pause()
+                player.seekTo((player.currentPosition + delta).coerceIn(0L, if (itemDurationTimestamp > 0) itemDurationTimestamp else Long.MAX_VALUE))
+                showTime()
+            }
+        }
+        lifecycleScope.launch {
+            while (true) {
+                if (player.isPlaying || timeText.text.startsWith("הרגע")) showTime()
+                delay(300)
+            }
+        }
+        saveBtn.setOnClickListener {
+            player.pause()
+            val position = player.currentPosition
+            saveBtn.isEnabled = false
+            progressBar?.visibility = View.VISIBLE
+            saveBtn.text = "שומר תמונה..."
+            val ctx = requireContext().applicationContext
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { com.deniscerri.ytdl.util.MoridFrameUtil.capture(ctx, item.url, position, item.title) }
+                }
+                saveBtn.isEnabled = true
+                progressBar?.visibility = View.GONE
+                saveBtn.text = "שמור תמונה באיכות מלאה"
+                result.onSuccess { f ->
+                    val label = when {
+                        f.height >= 2160 -> "4K"
+                        f.height >= 1440 -> "2K"
+                        f.height >= 1080 -> "Full HD"
+                        f.height >= 720 -> "HD"
+                        else -> "איכות נמוכה, זו האיכות הגבוהה שהאתר נתן"
+                    }
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle("התמונה נשמרה")
+                        .setMessage("גודל: ${f.width}×${f.height} ($label)\nנשמרה בגלריה, בתיקייה Pictures/Morid")
+                        .setPositiveButton("פתח") { _, _ ->
+                            f.uri?.let { uri ->
+                                runCatching {
+                                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, "image/png")
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    })
+                                }
+                            }
+                        }
+                        .setNegativeButton("סגור", null)
+                        .show()
+                }.onFailure {
+                    Toast.makeText(ctx, "לא הצלחתי לשמור את התמונה. נסה שוב או בחר רגע אחר", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun nudgeCut(isStart: Boolean, deltaMillis: Long) {

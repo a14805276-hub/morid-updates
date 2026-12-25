@@ -17,7 +17,7 @@ object MoridSheetUtil {
         R.id.outputPath, R.id.freespace, R.id.adjust
     )
 
-    fun simplify(view: View) {
+    fun simplify(view: View, withFrame: Boolean = false) {
         val root = view.findViewById<View>(R.id.outputPath)?.parent as? LinearLayout ?: return
         if (root.findViewWithTag<View>("morid_more_btn") != null) return
         val advanced = advancedIds.mapNotNull { view.findViewById<View>(it) }.toMutableList()
@@ -49,6 +49,17 @@ object MoridSheetUtil {
             }
         }
         root.addView(cutBtn, lp(10))
+        if (withFrame) {
+            val frameBtn = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "שמירת תמונה מהסרטון (עד 4K)"
+                setIconResource(R.drawable.ic_image)
+                cornerRadius = (14 * dp).toInt()
+                tag = "morid_frame_btn"
+                // the frame picker lives in the player sheet, under the cut controls
+                setOnClickListener { view.findViewById<View>(R.id.cut)?.performClick() }
+            }
+            root.addView(frameBtn, lp(8))
+        }
         root.addView(moreBtn, lp(4))
     }
 }

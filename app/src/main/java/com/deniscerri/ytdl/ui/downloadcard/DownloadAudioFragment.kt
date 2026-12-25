@@ -300,6 +300,55 @@ class DownloadAudioFragment(private var resultItem: ResultItem? = null, private 
                         }
                     }
 
+                // Morid: file type as big buttons on the page, with MP3 first and chosen by default
+                runCatching {
+                    val ctx = requireContext()
+                    val dp = ctx.resources.displayMetrics.density
+                    val parentRow = container.parent as ViewGroup
+                    val page = parentRow.parent as ViewGroup
+                    if (page.findViewWithTag<View>("morid_audio_types") == null) {
+                        val picks = listOf("mp3" to "MP3", "m4a" to "M4A", "opus" to "OPUS", "flac" to "FLAC", "wav" to "WAV")
+                        val group = com.google.android.material.chip.ChipGroup(ctx).apply {
+                            tag = "morid_audio_types"
+                            isSingleSelection = true
+                            isSelectionRequired = true
+                            setPadding((10 * dp).toInt(), (6 * dp).toInt(), (10 * dp).toInt(), (2 * dp).toInt())
+                        }
+                        val label = TextView(ctx).apply {
+                            text = "סוג קובץ"
+                            textSize = 16f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), 0)
+                        }
+                        fun choose(value: String) {
+                            val index = containers.indexOfFirst { it.equals(value, true) }
+                            if (index < 0) return
+                            containerAutoCompleteTextView.setText(containers[index], false)
+                            containerAutoCompleteTextView.onItemClickListener?.onItemClick(null, null, index, 0L)
+                        }
+                        picks.forEach { (value, title) ->
+                            group.addView(Chip(ctx).apply {
+                                text = title
+                                textSize = 16f
+                                isCheckable = true
+                                chipMinHeight = 48 * dp
+                                id = View.generateViewId()
+                                isChecked = downloadItem.container.equals(value, true)
+                                setOnClickListener { choose(value) }
+                            })
+                        }
+                        if (downloadItem.container.isBlank() && currentDownloadItem == null) {
+                            choose("mp3")
+                            (group.getChildAt(0) as Chip).isChecked = true
+                        }
+                        val at = page.indexOfChild(parentRow).coerceAtLeast(0)
+                        page.addView(label, at)
+                        page.addView(group, at + 1)
+                        // keep the full list (aac, alac, vorbis...) one tap away
+                        container.hint = "כל סוגי הקבצים"
+                    }
+                }
+
 
                 view.findViewById<LinearLayout>(R.id.adjust).apply {
                     visibility = if (shownFields.contains("adjust_audio")) View.VISIBLE else View.GONE
