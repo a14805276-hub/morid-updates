@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
@@ -131,11 +132,28 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
         item = _item
 
         dialog.setOnShowListener {
-            behavior = BottomSheetBehavior.from(view.parent as View)
+            // Morid: a full-height screen, not a half-open sheet: the video stays on top, the controls under it
+            // scroll by themselves, and dragging the controls never pulls the sheet down instead
+            val sheet = view.parent as View
+            sheet.layoutParams = sheet.layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
+            behavior = BottomSheetBehavior.from(sheet)
             val displayMetrics = DisplayMetrics()
             requireActivity().windowManager.defaultDisplay.getMetrics(displayMetrics)
             behavior.peekHeight = displayMetrics.heightPixels
+            behavior.skipCollapsed = true
+            behavior.isDraggable = false
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
+        // keep the last controls above the system navigation bar, and the video below the status bar
+        val controlsScroll = view.findViewById<View>(R.id.morid_controls_scroll)
+        val pinned = view.findViewById<View>(R.id.morid_pinned_video)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            controlsScroll?.setPadding(0, 0, 0, bars.bottom)
+            pinned?.setPadding(0, bars.top, 0, 0)
+            insets
+        }
+        view.findViewById<View>(R.id.morid_frame_close)?.setOnClickListener { dismiss() }
 
         player = VideoPlayerUtil.buildPlayer(requireContext())
 
@@ -229,6 +247,8 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
             },
             onFailed = {
                 frame.visibility = View.GONE
+                if (frameMode) view.findViewById<TextView>(R.id.morid_frame_time)?.text =
+                    "התצוגה המקדימה לא נטענה. אפשר עדיין לבחור זמן בכפתורים ולשמור"
                 playPauseBtn.setIconResource(R.drawable.exomedia_ic_play_arrow_white)
                 Toast.makeText(requireContext(), R.string.preview_unavailable, Toast.LENGTH_LONG).show()
             }
@@ -541,15 +561,26 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
             val position = player.currentPosition
             saveBtn.isEnabled = false
             progressBar?.visibility = View.VISIBLE
-            saveBtn.text = "שומר תמונה..."
+            saveBtn.text = "מאתר את האיכות הגבוהה ביותר..."
             val ctx = requireContext().applicationContext
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { com.deniscerri.ytdl.util.MoridFrameUtil.capture(ctx, item.url, position, item.title) }
+                    runCatching {
+                        com.deniscerri.ytdl.util.MoridFrameUtil.capture(ctx, item.url, position, item.title) { stage ->
+                            saveBtn.post {
+                                saveBtn.text = when (stage) {
+                                    com.deniscerri.ytdl.util.MoridFrameUtil.Stage.FINDING_QUALITY -> "מאתר את האיכות הגבוהה ביותר..."
+                                    com.deniscerri.ytdl.util.MoridFrameUtil.Stage.GRABBING_FRAME -> "חותך את הפריים..."
+                                    com.deniscerri.ytdl.util.MoridFrameUtil.Stage.SAVING -> "שומר בגלריה..."
+                                }
+                            }
+                        }
+                    }
                 }
                 saveBtn.isEnabled = true
                 progressBar?.visibility = View.GONE
                 saveBtn.text = "שמור תמונה באיכות מלאה"
+                val host = context ?: return@launch
                 result.onSuccess { f ->
                     val label = when {
                         f.height >= 2160 -> "4K"
@@ -558,23 +589,29 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
                         f.height >= 720 -> "HD"
                         else -> "איכות נמוכה, זו האיכות הגבוהה שהאתר נתן"
                     }
-                    MaterialAlertDialogBuilder(requireContext())
+                    val size = android.text.format.Formatter.formatShortFileSize(host, f.bytes)
+                    timeText.text = "נשמרה תמונה \u2066${f.width}×${f.height}\u2069 ($label), $size"
+                    MaterialAlertDialogBuilder(host)
                         .setTitle("התמונה נשמרה")
-                        .setMessage("גודל: ${f.width}×${f.height} ($label)\nנשמרה בגלריה, בתיקייה Pictures/Morid")
-                        .setPositiveButton("פתח") { _, _ ->
+                        .setMessage("גודל: \u2066${f.width}×${f.height}\u2069 ($label)\nמשקל הקובץ: $size\nנשמרה בגלריה, בתיקייה Pictures/Morid")
+                        .setPositiveButton("פתח את התמונה") { _, _ ->
                             f.uri?.let { uri ->
                                 runCatching {
-                                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                    host.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                                         setDataAndType(uri, "image/png")
-                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                     })
                                 }
                             }
                         }
                         .setNegativeButton("סגור", null)
                         .show()
-                }.onFailure {
-                    Toast.makeText(ctx, "לא הצלחתי לשמור את התמונה. נסה שוב או בחר רגע אחר", Toast.LENGTH_LONG).show()
+                }.onFailure { e ->
+                    val msg = if (e is com.deniscerri.ytdl.util.MoridFrameUtil.TimeoutException)
+                        "השמירה לקחה יותר מדי זמן ונעצרה. בדוק את החיבור לאינטרנט ונסה שוב"
+                    else "לא הצלחתי לשמור את התמונה. נסה שוב או בחר רגע אחר"
+                    timeText.text = msg
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                 }
             }
         }

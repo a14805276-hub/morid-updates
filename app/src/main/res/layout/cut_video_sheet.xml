@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical">
 
     <!-- Morid: the video stays in view while the controls under it scroll -->
@@ -96,7 +96,9 @@
     <androidx.core.widget.NestedScrollView
         android:id="@+id/morid_controls_scroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
         android:scrollbars="none"
         android:fillViewport="true">
 
@@ -163,6 +165,7 @@
         <!-- same controls as the crop sheet; play/pause stays centered -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/player_controls"
+            android:layoutDirection="ltr"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="15dp"
@@ -331,6 +334,19 @@
                 android:layout_marginTop="6dp"
                 android:indeterminate="true"
                 android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/morid_frame_close"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="12dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="סגור"
+                app:cornerRadius="16dp"
+                tools:ignore="HardcodedText" />
         </LinearLayout>
 
         <androidx.constraintlayout.widget.ConstraintLayout
@@ -440,6 +456,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:layout_marginEnd="12dp"
                         android:text="דיוק ההתחלה (שניות)"
                         android:textSize="15sp"
                         android:textStyle="bold"
@@ -532,6 +549,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:layout_marginEnd="12dp"
                         android:text="דיוק הסוף (שניות)"
                         android:textSize="15sp"
                         android:textStyle="bold"

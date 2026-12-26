@@ -68,6 +68,17 @@ class YTDLPUtil(private val context: Context, private val commandTemplateDao: Co
     private val formatUtil = FormatUtil(context)
     private val handler = Handler(Looper.getMainLooper())
 
+    /** Morid: info for one format of a video, with the same site options the app uses, to save a frame from it */
+    fun buildFrameStreamRequest(url: String, format: String): YTDLRequest {
+        val request = YTDLRequest(url)
+        request.addOption("-f", format)
+        request.addOption("-j")
+        request.addOption("--no-playlist")
+        if (url.isYoutubeURL()) request.setYoutubeExtractorArgs(url)
+        request.applyDefaultOptionsForFetchingData(url)
+        return request
+    }
+
     private fun YTDLRequest.applyDefaultOptionsForFetchingData(url: String?) {
         addOption("--skip-download")
         addOption("--quiet")

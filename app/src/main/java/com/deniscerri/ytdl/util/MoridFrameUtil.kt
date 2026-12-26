@@ -2,6 +2,7 @@ package com.deniscerri.ytdl.util
 
 import android.content.ContentValues
 import android.content.Context
+import android.util.Log
 import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -9,7 +10,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.deniscerri.ytdl.core.RuntimeManager
-import com.deniscerri.ytdl.core.models.YTDLRequest
+import com.deniscerri.ytdl.database.DBManager
+import com.deniscerri.ytdl.util.extractors.ytdlp.YTDLPUtil
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
@@ -21,7 +23,7 @@ import java.util.Locale
  */
 object MoridFrameUtil {
 
-    data class Frame(val uri: Uri?, val path: String, val width: Int, val height: Int)
+    data class Frame(val uri: Uri?, val path: String, val width: Int, val height: Int, val bytes: Long = 0)
 
     // Best first. AV1 and HDR are tried after plain streams, so colours stay right
     // and the phone's ffmpeg can always decode the frame.
@@ -32,26 +34,55 @@ object MoridFrameUtil {
         "b"
     )
 
-    fun capture(context: Context, url: String, positionMs: Long, title: String): Frame {
+    /** Stages shown to the user while saving */
+    enum class Stage { FINDING_QUALITY, GRABBING_FRAME, SAVING }
+
+    class TimeoutException : Exception()
+
+    private const val TAG = "MoridFrame"
+    private const val STEP_TIMEOUT_MS = 90_000L
+
+    /** Runs [block] on its own thread; past the timeout the process [id] is killed and a TimeoutException thrown */
+    private fun <T> withProcessTimeout(id: String, block: () -> T): T {
+        val runtime = RuntimeManager.getInstance()
+        val result = java.util.concurrent.atomic.AtomicReference<Result<T>>()
+        val worker = Thread { result.set(runCatching(block)) }
+        worker.start()
+        worker.join(STEP_TIMEOUT_MS)
+        if (worker.isAlive) {
+            runCatching { runtime.destroyProcessById(id) }
+            worker.join(3000)
+            throw TimeoutException()
+        }
+        return result.get().getOrThrow()
+    }
+
+    fun capture(context: Context, url: String, positionMs: Long, title: String, onStage: (Stage) -> Unit = {}): Frame {
         val runtime = RuntimeManager.getInstance()
         runtime.init(context.applicationContext)
         val ffmpeg = runtime.ffmpegLocation.executable.absolutePath
+        val ytdlp = YTDLPUtil(context, DBManager.getInstance(context).commandTemplateDao)
         var lastError: Throwable? = null
 
-        for (format in formatChoices) {
+        // one yt-dlp run with every choice as a fallback chain ("a/b/c"), instead of one run per choice
+        val format = formatChoices.joinToString("/")
+        run {
             val out = File(context.cacheDir, "morid_frame_${System.currentTimeMillis()}.png")
             try {
-                val request = YTDLRequest(url)
-                    .addOption("-f", format)
-                    .addOption("-j")
-                    .addOption("--no-playlist")
-                    .addOption("--no-warnings")
-                val info = runtime.execute(request)
-                val jsonLine = info.out.lines().firstOrNull { it.trim().startsWith("{") } ?: continue
+                onStage(Stage.FINDING_QUALITY)
+                val t0 = System.currentTimeMillis()
+                val infoId = "morid_frame_info_${System.nanoTime()}"
+                val info = withProcessTimeout(infoId) {
+                    runtime.execute(ytdlp.buildFrameStreamRequest(url, format), infoId)
+                }
+                Log.i(TAG, "quality lookup finished in ${System.currentTimeMillis() - t0} ms, exit ${info.exitCode}")
+                val jsonLine = info.out.lines().firstOrNull { it.trim().startsWith("{") }
+                    ?: throw Exception(info.err.lines().lastOrNull { it.isNotBlank() } ?: "no stream")
                 val json = JSONObject(jsonLine)
                 val streamUrl = json.optString("url")
-                if (streamUrl.isBlank()) continue
+                if (streamUrl.isBlank()) throw Exception("no stream url")
 
+                onStage(Stage.GRABBING_FRAME)
                 val cmd = mutableListOf(ffmpeg, "-hide_banner", "-loglevel", "error", "-y")
                 json.optJSONObject("http_headers")?.let { h ->
                     val headers = h.keys().asSequence().joinToString("") { k -> "$k: ${h.optString(k)}\r\n" }
@@ -63,17 +94,25 @@ object MoridFrameUtil {
                     "-frames:v", "1", "-update", "1",
                     out.absolutePath
                 )
-                runtime.executeImpl(cmd, redirectErrorStream = true)
-                if (!out.exists() || out.length() == 0L) continue
+                val ffId = "morid_frame_ff_${System.nanoTime()}"
+                val t1 = System.currentTimeMillis()
+                val ff = withProcessTimeout(ffId) { runtime.executeImpl(cmd, ffId, redirectErrorStream = false) }
+                Log.i(TAG, "frame grab finished in ${System.currentTimeMillis() - t1} ms, exit ${ff.exitCode}")
+                if (!out.exists() || out.length() == 0L) throw Exception(ff.err.lines().lastOrNull { it.isNotBlank() } ?: "no frame")
 
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(out.absolutePath, bounds)
-                if (bounds.outWidth <= 0) continue
+                if (bounds.outWidth <= 0) throw Exception("unreadable frame")
 
+                onStage(Stage.SAVING)
                 val name = buildName(title, positionMs)
                 val saved = saveToGallery(context, out, name)
-                return Frame(saved.first, saved.second, bounds.outWidth, bounds.outHeight)
+                return Frame(saved.first, saved.second, bounds.outWidth, bounds.outHeight, out.length())
+            } catch (e: TimeoutException) {
+                Log.w(TAG, "frame save stopped after the time limit")
+                throw e
             } catch (e: Throwable) {
+                Log.w(TAG, "frame save failed: ${e.javaClass.simpleName} ${e.message?.replace(Regex("https?://\\S+"), "<link>")?.takeLast(300)}")
                 lastError = e
             } finally {
                 out.delete()
