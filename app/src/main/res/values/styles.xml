@@ -110,6 +110,13 @@
         <item name="shapeAppearance">@style/ShapeAppearance.M3.Sys.Shape.Corner.Full</item>
     </style>
 
+    <!-- Morid: one timeline look for the cut screen and the frame screen; forward is always to the right -->
+    <style name="MoridTimeline">
+        <item name="android:layoutDirection">ltr</item>
+        <item name="labelBehavior">gone</item>
+        <item name="trackHeight">20dp</item>
+    </style>
+
     <style name="MyZeroSizeTextAppearance">
         <item name="android:textSize">0sp</item>
     </style>

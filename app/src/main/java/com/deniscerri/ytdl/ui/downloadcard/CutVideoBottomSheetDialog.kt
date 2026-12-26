@@ -54,6 +54,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.elevation.SurfaceColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.RangeSlider
+import com.google.android.material.slider.Slider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -271,7 +272,8 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
             videoProgress(player, pollProgressInterval).collect { currentTime ->
                 durationText.text = "${currentTime.toStringTimeStamp()} / ${item.duration}"
                 if (player.isPlaying) skips.skipTo(currentTime)?.takeIf { it < endTimestamp }?.let { player.seekTo(it) }
-                if (endTextInput.text.isNotBlank()) {
+                // Morid: not while picking a frame or dragging an edge, or the picture would jump back to the start
+                if (!frameMode && !cutDragging && endTextInput.text.isNotBlank()) {
                     if (currentTime >= endTimestamp || (!player.isPlaying && currentTime >= endTimestamp - pollProgressInterval)) {
                         player.prepare()
                         player.seekTo(startTimestamp)
@@ -360,9 +362,16 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
             false
         }
         rangeSlider.addOnSliderTouchListener(object : RangeSlider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: RangeSlider) {}
+            override fun onStartTrackingTouch(slider: RangeSlider) {
+                // Morid: while the finger moves, only show the picture at that point; play once it lifts
+                cutDragging = true
+                player.pause()
+                setScrubbing(true)
+            }
 
             override fun onStopTrackingTouch(slider: RangeSlider) {
+                cutDragging = false
+                setScrubbing(false)
                 updateFromSlider()
                 //the thumb can be left in a skipped segment
                 slider.setValues(startTimestamp.toFloat(), endTimestamp.toFloat())
@@ -519,30 +528,82 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
 
     // Morid: pick a moment with the player and save that frame at the best quality the site offers
     private var frameMode = false
+    private var cutDragging = false
 
-    /** Scrubbing mode (media3) keeps the decoder warm between nearby seeks, so stepping frame by frame is quick */
+    // Morid: fast seeking for both timelines and the frame steps.
+    // Scrubbing mode (media3) keeps the decoder going between nearby seeks and drops seeks that are
+    // already out of date, so the picture follows the finger instead of catching up afterwards.
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun setScrubbing(enabled: Boolean) {
-        runCatching {
-            player.javaClass.getMethod("setScrubbingModeEnabled", Boolean::class.javaPrimitiveType).invoke(player, enabled)
-        }
+        runCatching { player.setScrubbingModeEnabled(enabled) }
+    }
+
+    /** One frame of this video in milliseconds, from the stream's own frame rate (30 fps when unknown) */
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+    private fun frameRate(): Float = player.videoFormat?.frameRate?.takeIf { it in 1f..240f } ?: 30f
+
+    /** The start time of the frame [steps] frames away from the one on screen, so a step never repeats or skips a frame */
+    private fun frameStepTarget(steps: Int): Long {
+        val fps = frameRate()
+        val index = Math.round(player.currentPosition * fps / 1000.0).toLong() + steps
+        return Math.floor(index.coerceAtLeast(0) * 1000.0 / fps).toLong()
     }
 
     private fun initFramePicker(view: View) {
         val timeText = view.findViewById<TextView>(R.id.morid_frame_time) ?: return
         val saveBtn = view.findViewById<MaterialButton>(R.id.morid_frame_save) ?: return
         val progressBar = view.findViewById<View>(R.id.morid_frame_progress)
+        val timeline = view.findViewById<Slider>(R.id.morid_frame_timeline)
+        val maxMs = if (itemDurationTimestamp > 0) itemDurationTimestamp else Long.MAX_VALUE
+        var dragging = false
         fun showTime() {
             timeText.text = "הרגע שנבחר: " + player.currentPosition.toStringTimeStamp(true)
         }
+        fun syncTimeline() {
+            if (timeline == null || dragging || timeline.valueTo <= 0f) return
+            timeline.value = player.currentPosition.toFloat().coerceIn(timeline.valueFrom, timeline.valueTo)
+        }
+        if (timeline != null) {
+            if (itemDurationTimestamp > 0) {
+                timeline.valueFrom = 0f
+                timeline.valueTo = itemDurationTimestamp.toFloat()
+                timeline.value = 0f
+            } else timeline.visibility = View.GONE
+            timeline.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) {
+                    dragging = true
+                    player.pause()
+                    setScrubbing(true)
+                }
+                override fun onStopTrackingTouch(slider: Slider) {
+                    dragging = false
+                    player.seekTo(slider.value.toLong())
+                    showTime()
+                }
+            })
+            timeline.addOnChangeListener { slider, value, fromUser ->
+                if (!fromUser) return@addOnChangeListener
+                if (!dragging) player.pause()
+                player.seekTo(value.toLong())
+                showTime()
+            }
+        }
+        // one frame or one second back and forward; the frame steps follow the video's own frame rate
         mapOf(
-            R.id.morid_frame_minus1 to -1000L, R.id.morid_frame_prev to -33L,
-            R.id.morid_frame_next to 33L, R.id.morid_frame_plus1 to 1000L
+            R.id.morid_frame_minus1 to -1000L, R.id.morid_frame_prev to -1L,
+            R.id.morid_frame_next to 1L, R.id.morid_frame_plus1 to 1000L
         ).forEach { (id, delta) ->
             view.findViewById<View>(id)?.setOnClickListener {
                 player.pause()
                 setScrubbing(true)
-                player.seekTo((player.currentPosition + delta).coerceIn(0L, if (itemDurationTimestamp > 0) itemDurationTimestamp else Long.MAX_VALUE))
+                val target = when {
+                    delta == 1L -> frameStepTarget(1)
+                    delta == -1L -> frameStepTarget(-1)
+                    else -> player.currentPosition + delta
+                }
+                player.seekTo(target.coerceIn(0L, maxMs))
                 showTime()
+                syncTimeline()
             }
         }
         player.addListener(object : Player.Listener {
@@ -553,7 +614,8 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
         lifecycleScope.launch {
             while (true) {
                 if (player.isPlaying || timeText.text.startsWith("הרגע")) showTime()
-                delay(300)
+                if (player.isPlaying) syncTimeline()
+                delay(200)
             }
         }
         saveBtn.setOnClickListener {
@@ -696,12 +758,17 @@ class CutVideoBottomSheetDialog(private val _item: DownloadItem? = null, private
         }
 
         try {
-            if (draggedFromBeginning) {
-                player.seekTo(startTimestamp)
+            if (cutDragging) {
+                // the exact edge under the finger, without starting playback on every move
+                player.seekTo(if (draggedFromBeginning) startTimestamp else endTimestamp)
             } else {
-                player.seekTo(max(startTimestamp, endTimestamp - 1500))
+                if (draggedFromBeginning) {
+                    player.seekTo(startTimestamp)
+                } else {
+                    player.seekTo(max(startTimestamp, endTimestamp - 1500))
+                }
+                player.play()
             }
-            player.play()
         }catch (ignored: Exception) {}
     }
 

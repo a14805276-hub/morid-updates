@@ -58,7 +58,7 @@ android {
         applicationId "com.nachman.morid"
         minSdk 24
         targetSdk 36
-        def moridBuild = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+        def moridBuild = (System.getenv("MORID_BUILD") ?: System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
         versionCode versionMajor * 1000000 + versionMinor * 10000 + versionPatch * 100 + versionBuild + moridBuild
         // numeric so the in-app update check can compare versions (1.9.1.1.<build>)
         versionName "${versionMajor}.${versionMinor}.${versionPatch}${versionExt}.${moridBuild}"
